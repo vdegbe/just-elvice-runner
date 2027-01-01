@@ -57,20 +57,25 @@ const fan=new THREE.Group();fan.position.set(-.68,1.02,.15);fan.rotation.z=-.5;p
 const objects=[];function makeTrain(lane,z){let g=new THREE.Group();g.position.set(lane*3.2,0,z);let red=mat(0x9f2732,.3,.4),glass=mat(0x172c3c,.2,.65),silver=mat(0xb5c4c8,.25,.7);box(g,2.35,3.3,12,red,0,1.65,0);box(g,2.15,1.05,12.05,silver,0,2.5,0);box(g,2.1,.95,12.1,red,0,1.25,0);for(let z0=-4.7;z0<=4.8;z0+=2.4){box(g,.7,.75,.035,glass,-.65,2.45,z0);box(g,.7,.75,.035,glass,.65,2.45,z0)}box(g,1.7,.12,.04,gold,0,.5,6.03);for(let s of [-1,1])for(let zz of [-4,4])cyl(g,.28,.28,.2,dark,s*1.05,.55,zz).rotation.x=Math.PI/2;scene.add(g);objects.push({group:g,type:'train',lane,passed:false})}
 function makeBarrier(lane,z,type){let g=new THREE.Group();g.position.set(lane*3.2,0,z);if(type==='barrier'){box(g,2.2,.8,.35,mat(0xe4a52f),0,.65,0);for(let x of [-.8,.8])box(g,.15,.65,.18,dark,x,.3,0)}else{box(g,2.25,.25,.35,gold,0,1.65,0);for(let x of [-.9,.9])box(g,.15,1.55,.18,dark,x,.8,0)}scene.add(g);objects.push({group:g,type,lane,passed:false})}
 function makeCoin(lane,z){let m=new THREE.Mesh(new THREE.TorusGeometry(.34,.11,10,20),gold);m.position.set(lane*3.2,1.15,z);scene.add(m);objects.push({group:m,type:'coin',lane,passed:false})}
-let running=false,score=0,coins=0,best=+(localStorage.getItem('jelvice-best')||0),lane=0,jump=0,slide=0,elapsed=0,spawn=1.5,last=0;
+let running=false,score=0,coins=0,best=+(localStorage.getItem('jelvice-best')||0),lane=0,jump=0,slide=0,elapsed=0,spawn=1.5,last=0,verticalY=0,verticalV=0,ridingTrain=null;
 document.querySelector('#best').textContent=best;
 function updateUI(){document.querySelector('#score').textContent=Math.floor(score);document.querySelector('#coins').textContent=coins;document.querySelector('#best').textContent=best}
 function move(d){if(running)lane=Math.max(-1,Math.min(1,lane+d))}
-function hop(){if(running&&jump<=0&&slide<=0)jump=.01}
+function hop(){if(!running||slide>0)return;if(ridingTrain){ridingTrain=null;verticalY=3.3;verticalV=11.5;jump=.01}else if(verticalY<=0.02){verticalV=12.5;jump=.01}}
 function duck(){if(running&&jump<=0)slide=.7}
-function clearObjects(){for(let o of objects)scene.remove(o.group);objects.length=0}
+function clearObjects(){for(let o of objects)scene.remove(o.group);objects.length=0;ridingTrain=null;verticalY=0;verticalV=0}
 function end(){running=false;best=Math.max(best,Math.floor(score));localStorage.setItem('jelvice-best',best);updateUI();document.querySelector('#panel').classList.remove('hidden');document.querySelector('.card').innerHTML=`<div style="font-size:38px">🚧</div><h1>COURSE <span>TERMINÉE</span></h1><p class="sub">Score : ${Math.floor(score)} · Pièces : ${coins}<br>Record : ${best}</p><button class="main" id="again">REJOUER</button>`;document.querySelector('#again').onclick=start}
-function start(){clearObjects();score=0;coins=0;lane=0;jump=0;slide=0;elapsed=0;spawn=1.2;running=true;player.position.set(0,0,2.3);document.querySelector('#panel').classList.add('hidden');last=performance.now();updateUI()}
+function start(){clearObjects();score=0;coins=0;lane=0;jump=0;slide=0;verticalY=0;verticalV=0;ridingTrain=null;elapsed=0;spawn=1.2;running=true;player.position.set(0,0,2.3);document.querySelector('#panel').classList.add('hidden');last=performance.now();updateUI()}
 document.querySelector('#start').onclick=start;
 function tick(t){requestAnimationFrame(tick);let dt=Math.min((t-last)/1000,.04);last=t;if(running){elapsed+=dt;let speed=19+Math.min(17,elapsed*.22);score+=dt*speed*1.5;spawn-=dt;if(spawn<=0){let l=Math.floor(Math.random()*3)-1;let r=Math.random();if(r<.44)makeTrain(l,-115);else if(r<.73)makeBarrier(l,-105,Math.random()<.5?'barrier':'overhead');else for(let i=0;i<5;i++)makeCoin(l,-95-i*3);spawn=Math.max(.85,1.75-elapsed*.006)}
-for(let o of [...objects]){o.group.position.z+=speed*dt;if(o.type==='coin')o.group.rotation.y+=dt*3;if(!o.passed&&o.group.position.z>-.2&&o.group.position.z<2.1&&o.lane===lane){if(o.type==='coin'){coins++;o.passed=true;scene.remove(o.group)}else{let safe=o.type==='barrier'?jump>.25:o.type==='overhead'?slide>0.15:false;if(!safe){end();break}else o.passed=true}}if(o.group.position.z>13){scene.remove(o.group);objects.splice(objects.indexOf(o),1)}}
-if(jump>0){jump+=dt*1.5;if(jump>1.3)jump=0}if(slide>0)slide-=dt;
-player.position.x+=(lane*3.2-player.position.x)*Math.min(1,dt*12);player.position.y=jump>0?Math.sin(jump/1.3*Math.PI)*1.65:0;player.scale.y=slide>0?.58:1;
+for(let o of [...objects]){o.group.position.z+=speed*dt;if(o.type==='coin')o.group.rotation.y+=dt*3;
+if(o.type==='train'&&o.lane===lane&&!ridingTrain&&verticalY>2.65&&verticalY<4.05&&o.group.position.z>-4.8&&o.group.position.z<1.8){ridingTrain=o;verticalY=3.3;verticalV=0;document.querySelector('#toast').textContent='SUR LE TRAIN ! ↑ pour sauter et redescendre';}
+if(!o.passed&&o.group.position.z>-.2&&o.group.position.z<2.1&&o.lane===lane){if(o.type==='coin'){coins++;o.passed=true;scene.remove(o.group)}else if(o.type==='train'){if(ridingTrain===o)o.passed=true;else if(verticalY<2.7){end();break}}else{let safe=o.type==='barrier'?verticalY>1.05:o.type==='overhead'?slide>0.15:false;if(!safe){end();break}else o.passed=true}}
+if(o.group.position.z>13){if(ridingTrain===o){ridingTrain=null;verticalY=0;verticalV=0;document.querySelector('#toast').textContent='← → changer de voie · ↑ sauter · ↓ glisser'}scene.remove(o.group);objects.splice(objects.indexOf(o),1)}}
+if(ridingTrain){verticalY=3.3;verticalV=0;if(ridingTrain.group.position.z>5.8){ridingTrain=null;verticalY=0;verticalV=0;document.querySelector('#toast').textContent='← → changer de voie · ↑ sauter · ↓ glisser'}}
+else if(verticalY>0||verticalV>0){verticalV-=25*dt;verticalY=Math.max(0,verticalY+verticalV*dt);if(verticalY===0){verticalV=0;jump=0}}
+if(slide>0)slide-=dt;
+player.position.x+=(lane*3.2-player.position.x)*Math.min(1,dt*12);player.position.y=verticalY;player.scale.y=slide>0?.58:1;
 legs[0].rotation.x=Math.sin(t*.012)*.8;legs[1].rotation.x=-legs[0].rotation.x;arms[0].rotation.x=-legs[0].rotation.x;arms[1].rotation.x=-legs[1].rotation.x;
 camera.position.x+=(player.position.x*.22-camera.position.x)*dt*2;camera.lookAt(player.position.x*.12,1.2,-9);updateUI()}
 renderer.render(scene,camera)}
